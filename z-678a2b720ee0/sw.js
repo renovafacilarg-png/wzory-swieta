@@ -1,5 +1,5 @@
 const prefix = 'zdjecie-na-haft-' + self.registration.scope + '-';
-const cacheName = prefix + '1';
+const cacheName = prefix + '2';
 const assets = [
   './', './index.html', './estilos.css', './app.js', './dmc.js', './manifest.webmanifest',
   './ikona.svg', './ikona-192.png', './ikona-512.png', './Jak-wybrac-dobre-zdjecie.pdf'

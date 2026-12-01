@@ -188,9 +188,8 @@ function updateView() {
   if (!showChart) drawEmbroidery();
 }
 
-function drawEmbroidery() {
+function drawEmbroidery(canvas = byId('embroidery')) {
   const { width, height, cells, threads } = pattern;
-  const canvas = byId('embroidery');
   const size = Math.max(1, Math.min(12, Math.floor(3200 / Math.max(width, height))));
   canvas.width = width * size;
   canvas.height = height * size;
@@ -229,11 +228,13 @@ function drawEmbroidery() {
   }
 }
 
-function chartSvg(x0, y0, cols, rows, scale, unit) {
+const printChartInset = { left: 0, right: 0, top: .85, bottom: .65 };
+
+function chartSvg(x0, y0, cols, rows, scale, unit, colors) {
   const { width, height, cells } = pattern;
-  const pad = 2;
-  const viewWidth = cols + pad * 2;
-  const viewHeight = rows + pad * 2;
+  const { left, right, top, bottom } = colors ? printChartInset : { left: 2, right: 2, top: 2, bottom: 2 };
+  const viewWidth = cols + left + right;
+  const viewHeight = rows + top + bottom;
   const minor = [];
   const major = [];
   const labels = [];
@@ -241,18 +242,29 @@ function chartSvg(x0, y0, cols, rows, scale, unit) {
   for (let x = 0; x <= cols; x++) {
     const position = x0 + x;
     (position % 10 === 0 || position === width ? major : minor).push(`M${x} 0v${rows}`);
-    if (position % 10 === 0 && position > 0) labels.push(`<text x="${x - .35}" y="-.32">${position}</text>`);
+    if (position % 10 === 0 && position > 0) {
+      const labelX = colors ? Math.min(Math.max(x, .85), cols - .85) : x - .35;
+      labels.push(`<text x="${labelX}" y="-.32">${position}</text>`);
+    }
   }
   for (let y = 0; y <= rows; y++) {
     const position = y0 + y;
     (position % 10 === 0 || position === height ? major : minor).push(`M0 ${y}h${cols}`);
-    if (position % 10 === 0 && position > 0) labels.push(`<text x="-1.02" y="${y - .35}">${position}</text>`);
+    if (position % 10 === 0 && position > 0) {
+      labels.push(colors
+        ? `<text x=".07" y="${y + .17}" text-anchor="start" font-size=".45" stroke="white" stroke-width=".09" paint-order="stroke">${position}</text>`
+        : `<text x="-1.02" y="${y - .35}">${position}</text>`);
+    }
   }
   const arrows = [];
   const cx = width / 2 - x0;
   const cy = height / 2 - y0;
   if (cx >= 0 && cx <= cols) arrows.push(`M${cx} -.08l-.25-.32h.5Z M${cx} ${rows + .08}l-.25 .32h.5Z`);
-  if (cy >= 0 && cy <= rows) arrows.push(`M-.08 ${cy}l-.32-.25v.5Z M${cols + .08} ${cy}l.32-.25v.5Z`);
+  if (cy >= 0 && cy <= rows) {
+    arrows.push(colors
+      ? `M.34 ${cy}l-.32-.25v.5Z M${cols - .34} ${cy}l.32-.25v.5Z`
+      : `M-.08 ${cy}l-.32-.25v.5Z M${cols + .08} ${cy}l.32-.25v.5Z`);
+  }
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
       symbols[cells[(y + y0) * width + x + x0]].push([x, y]);
@@ -261,11 +273,16 @@ function chartSvg(x0, y0, cols, rows, scale, unit) {
   const lines = symbols.map((points, index) => {
     if (!points.length) return '';
     const path = marks[index];
-    return points.map(([x, y]) => `<path transform="translate(${x} ${y})" d="${path}"/>`).join('');
+    const paths = points.map(([x, y]) => `<path transform="translate(${x} ${y})" d="${path}"/>`).join('');
+    return colors ? `<g stroke="${colors[index].ink}">${paths}</g>` : paths;
   }).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Czarno-biała siatka wzoru"
-    viewBox="-${pad} -${pad} ${viewWidth} ${viewHeight}" width="${viewWidth * scale}${unit}" height="${viewHeight * scale}${unit}">
-    <rect x="-${pad}" y="-${pad}" width="${viewWidth}" height="${viewHeight}" fill="white"/>
+  const backgrounds = colors ? symbols.map((points, index) => points.length
+    ? `<path fill="${colors[index].background}" d="${points.map(([x, y]) => `M${x} ${y}h1v1h-1z`).join(' ')}"/>`
+    : '').join('') : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${colors ? 'Kolorowa' : 'Czarno-biała'} siatka wzoru"
+    viewBox="-${left} -${top} ${viewWidth} ${viewHeight}" width="${viewWidth * scale}${unit}" height="${viewHeight * scale}${unit}">
+    <rect x="-${left}" y="-${top}" width="${viewWidth}" height="${viewHeight}" fill="white"/>
+    ${backgrounds}
     <path d="${minor.join(' ')}" fill="none" stroke="#aaa" stroke-width=".035"/>
     <path d="${major.join(' ')}" fill="none" stroke="#252525" stroke-width=".085"/>
     <rect width="${cols}" height="${rows}" fill="none" stroke="#252525" stroke-width=".06"/>
@@ -278,10 +295,18 @@ function chartSvg(x0, y0, cols, rows, scale, unit) {
 const fmt = new Intl.NumberFormat('pl-PL');
 const cm = new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
+function legendSymbol(index) {
+  return `<svg class="symbol" aria-label="Symbol ${index + 1}" role="img" viewBox="0 0 1 1"><path d="${marks[index]}" fill="none" stroke="currentColor" stroke-width=".125" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+}
+
+function legendSwatch(hex) {
+  return `<span class="swatch" style="background-color:${hex}" aria-hidden="true"></span>`;
+}
+
 function legendMarkup() {
   const rows = pattern.threads.map(({ hex, code, name, count }, index) => `<tr>
-    <td><svg class="symbol" aria-label="Symbol ${index + 1}" role="img" viewBox="0 0 1 1"><path d="${marks[index]}" fill="none" stroke="currentColor" stroke-width=".125" stroke-linejoin="round" stroke-linecap="round"/></svg></td>
-    <td><span class="swatch" style="background-color:${hex}" aria-hidden="true"></span></td>
+    <td>${legendSymbol(index)}</td>
+    <td>${legendSwatch(hex)}</td>
     <td>${code === 'White' ? 'Blanc' : code}</td><td>${name}</td><td>${fmt.format(count)}</td></tr>`);
   return `<thead><tr><th>Symbol</th><th>Kolor</th><th>DMC</th><th>Odcień</th><th>Liczba</th></tr></thead>
     <tbody>${rows.join('')}</tbody><tfoot><tr><th colspan="4">Razem krzyżyków</th><td>${fmt.format(pattern.cells.length)}</td></tr></tfoot>`;
@@ -297,7 +322,8 @@ function sizesMarkup() {
 }
 
 function tiles(length, capacity, overlap) {
-  const count = Math.max(1, Math.ceil((length - overlap) / (capacity - overlap)));
+  if (length <= capacity) return [[0, length]];
+  const count = Math.ceil((length - overlap) / (capacity - overlap));
   const step = Math.ceil((length - overlap) / count);
   return Array.from({ length: count }, (_, index) => {
     const start = index * step;
@@ -305,22 +331,81 @@ function tiles(length, capacity, overlap) {
   });
 }
 
+function printColors(hex) {
+  const channels = hex.slice(1).match(/../g).map(value => Math.round(parseInt(value, 16) * .55 + 255 * .45));
+  const luminance = channels.reduce((sum, value, index) => {
+    const channel = value / 255;
+    const linear = channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4;
+    return sum + linear * [.2126, .7152, .0722][index];
+  }, 0);
+  const contrastWithBlack = (luminance + .05) / .05;
+  const contrastWithWhite = 1.05 / (luminance + .05);
+  return { background: `rgb(${channels.join(',')})`, ink: contrastWithBlack >= contrastWithWhite ? '#000' : '#fff' };
+}
+
+function printOverview(sheets, overlap, pageWidth) {
+  const { width, height, threads } = pattern;
+  const maxHeight = threads.length > 8 ? 237 : 244;
+  const scale = Math.min(pageWidth / width, maxHeight / height);
+  const mapWidth = width * scale;
+  const mapHeight = height * scale;
+  const map = sheets.map(({ x, y, w, h }, index) => {
+    // Draw shared boundaries halfway through the overlapping stitches.
+    const left = (x === 0 ? 0 : x + overlap / 2) * scale;
+    const top = (y === 0 ? 0 : y + overlap / 2) * scale;
+    const right = (x + w === width ? width : x + w - overlap / 2) * scale;
+    const bottom = (y + h === height ? height : y + h - overlap / 2) * scale;
+    const tileWidth = right - left;
+    const tileHeight = bottom - top;
+    const label = `Arkusz ${index + 1}`;
+    const fontSize = Math.min(3.2, tileWidth / (label.length * .68), tileHeight * .55);
+    const centerX = left + tileWidth / 2;
+    const centerY = top + tileHeight / 2;
+    const labelWidth = label.length * fontSize * .66;
+    return `<rect class="print-map-tile" x="${left}" y="${top}" width="${tileWidth}" height="${tileHeight}" stroke-width=".3"/>
+      <rect x="${centerX - labelWidth / 2}" y="${centerY - fontSize * .65}" width="${labelWidth}" height="${fontSize * 1.3}" rx="${fontSize * .2}" fill="white" fill-opacity=".9"/>
+      <text x="${centerX}" y="${centerY}" font-size="${fontSize}">${label}</text>`;
+  }).join('');
+  const legend = threads.map(({ hex, code }, index) => `<li>${legendSwatch(hex)}${legendSymbol(index)} ${code === 'White' ? 'Blanc' : code}</li>`).join('');
+  return `<h1>Podgląd całego wzoru</h1>
+    <p>${width} × ${height} krzyżyków · Aida 14: ${cm.format(width / 14 * 2.54)} × ${cm.format(height / 14 * 2.54)} cm</p>
+    <div class="print-map" style="width:${mapWidth}mm;height:${mapHeight}mm">
+      <canvas role="img" aria-label="Podgląd haftu w kolorze"></canvas>
+      <svg viewBox="0 0 ${mapWidth} ${mapHeight}" role="img" aria-label="Rozkład arkuszy"
+        text-anchor="middle" dominant-baseline="central">${map}</svg>
+    </div>
+    <ul class="print-legend" aria-label="Skrócona legenda DMC">${legend}</ul>`;
+}
+
 function preparePrint() {
   if (!pattern || printReady) return;
   const { width, height } = pattern;
   const overlap = 2;
-  const columns = tiles(width, 50, overlap);
-  const rows = tiles(height, 65, overlap);
+  const pageWidth = 190;
+  const chartHeight = 246;
+  const minCell = 4.5;
+  const horizontalInset = printChartInset.left + printChartInset.right;
+  const verticalInset = printChartInset.top + printChartInset.bottom;
+  const columns = tiles(width, Math.floor(pageWidth / minCell - horizontalInset), overlap);
+  const rows = tiles(height, Math.floor(chartHeight / minCell - verticalInset), overlap);
   const sheets = rows.flatMap(([y, h], row) => columns.map(([x, w], col) => ({ x, y, w, h, row, col })));
-  byId('printout').innerHTML = sheets.map(({ x, y, w, h, row, col }, index) =>
-    `<section class="print-sheet"><h1>Ze zdjęcia na haft</h1>
-      <p><strong>Arkusz ${index + 1} z ${sheets.length}</strong> · Rząd ${row + 1}, kolumna ${col + 1} · Wzór: ${width} × ${height} krzyżyków</p>
+  const scale = Math.min(pageWidth / (Math.max(...columns.map(([, w]) => w)) + horizontalInset),
+    chartHeight / (Math.max(...rows.map(([, h]) => h)) + verticalInset));
+  const colors = pattern.threads.map(({ hex }) => printColors(hex));
+  const charts = sheets.map(({ x, y, w, h, row, col }, index) =>
+    `<h1>Arkusz ${index + 1}</h1>
+      <p>Rząd ${row + 1}, kolumna ${col + 1} · Wzór: ${width} × ${height} krzyżyków</p>
       <p>Kolumny ${x + 1}–${x + w}, wiersze ${y + 1}–${y + h}.${sheets.length > 1 ? ' Sąsiednie arkusze mają 2 wspólne kratki. Dopasuj je według numeracji.' : ' Strzałki wskazują środek wzoru.'}</p>
-      ${chartSvg(x, y, w, h, 3.5, 'mm')}</section>`).join('') +
-    `<section class="print-sheet"><h1>Legenda muliny DMC</h1>
+      ${chartSvg(x, y, w, h, scale, 'mm', colors)}`);
+  const legend = `<h1>Legenda muliny DMC</h1>
       <p>Ze zdjęcia na haft · ${width} × ${height} krzyżyków · Kolory DMC: ${pattern.threads.length}</p>
       <table>${legendMarkup()}</table><h2>Wymiary i kanwa</h2><table>${sizesMarkup()}</table>
-      <p>Zapas kanwy: co najmniej 5 cm z każdej strony. Przy zakupie kieruj się numerem DMC.</p></section>`;
+      <p>Zapas kanwy: co najmniej 5 cm z każdej strony. Przy zakupie kieruj się numerem DMC.</p>`;
+  const pages = [printOverview(sheets, overlap, pageWidth), ...charts, legend];
+  const printout = byId('printout');
+  printout.innerHTML = pages.map((content, index) => `<section class="print-sheet">${content}
+      <footer>Ze zdjęcia na haft · Arkusz ${index + 1} z ${pages.length}</footer></section>`).join('');
+  drawEmbroidery(printout.querySelector('.print-map canvas'));
   printReady = true;
 }
 
@@ -415,6 +500,36 @@ function samplePhoto() {
   return canvas;
 }
 
+function sampleLogo() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 150;
+  canvas.height = 38;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const logoColors = ['B5200', '797', '820', '973'].map(code => palette.find(thread => thread.code === code));
+  const [white, blue, shadow, yellow] = logoColors;
+  ctx.fillStyle = white.hex;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = yellow.hex;
+  ctx.beginPath();
+  ctx.ellipse(127, 19, 20, 13, -.25, 0, 2 * Math.PI);
+  ctx.fill();
+  ctx.font = '900 38px Arial, sans-serif';
+  ctx.fillStyle = shadow.hex;
+  ctx.fillText('HAFT', 5, 34, 109);
+  ctx.fillStyle = blue.hex;
+  ctx.fillText('HAFT', 3, 31, 109);
+
+  // Snap antialiased edges to the four source colors.
+  const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const rgb = new Map(logoColors.map(thread => [thread, thread.hex.slice(1).match(/../g).map(value => parseInt(value, 16))]));
+  for (let i = 0; i < image.data.length; i += 4) {
+    const thread = nearest(toLab(image.data[i], image.data[i + 1], image.data[i + 2]), logoColors);
+    image.data.set(rgb.get(thread), i);
+  }
+  ctx.putImageData(image, 0, 0);
+  return canvas;
+}
+
 photoInput.addEventListener('change', async () => {
   const file = photoInput.files[0];
   if (!file) return;
@@ -483,9 +598,14 @@ byId('download').addEventListener('click', () => {
   downloadPng();
 });
 
-if (new URLSearchParams(location.search).get('demo') === '1') {
-  source = samplePhoto();
-  byId('photo-name').textContent = 'Zdjęcie przykładowe';
+const demo = new URLSearchParams(location.search).get('demo');
+if (demo === '1' || demo === 'logo') {
+  source = demo === 'logo' ? sampleLogo() : samplePhoto();
+  byId('photo-name').textContent = demo === 'logo' ? 'Przykładowe logo' : 'Zdjęcie przykładowe';
+  if (demo === 'logo') {
+    widthSlider.value = widthNumber.value = 150;
+    byId('colors').value = byId('colors-value').value = 4;
+  }
   updatePattern();
 }
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
