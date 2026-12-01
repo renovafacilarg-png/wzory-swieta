@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#8e1b29">
+  <title>Ze zdjęcia na haft</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="ikona.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="ikona-192.png">
+  <link rel="stylesheet" href="estilos.css">
+  <script src="dmc.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="workspace">
+    <header class="masthead wrap">
+      <div class="brand"><img src="ikona.svg" width="36" height="36" alt=""> Haft krzyżykowy</div>
+      <a class="guide" href="Jak-wybrac-dobre-zdjecie.pdf" download>Poradnik PDF</a>
+    </header>
+    <main class="wrap">
+      <div class="intro">
+        <h1>Ze zdjęcia na haft</h1>
+        <p>Zamień ulubione zdjęcie we wzór haftu krzyżykowego z legendą muliny DMC.</p>
+      </div>
+      <div class="studio">
+        <section class="controls card" aria-labelledby="settings-title">
+          <h2 id="settings-title">Zdjęcie i ustawienia</h2>
+          <div class="upload">
+            <label class="button primary" for="photo">Wybierz zdjęcie</label>
+            <input class="visually-hidden" id="photo" type="file" accept="image/*">
+            <span id="photo-name">Z aparatu lub galerii</span>
+          </div>
+          <p class="privacy">Twoje zdjęcia nie opuszczają Twojego urządzenia.</p>
+          <fieldset class="framing">
+            <legend>Kadr</legend>
+            <div class="segments">
+              <label><input type="radio" name="crop" value="original" checked><span>Oryginalny</span></label>
+              <label><input type="radio" name="crop" value="square"><span>Kwadrat</span></label>
+            </div>
+          </fieldset>
+          <div class="control">
+            <label for="width">Szerokość w krzyżykach</label>
+            <input id="width-number" type="number" min="30" max="150" value="80" aria-label="Szerokość w krzyżykach, pole liczbowe" inputmode="numeric">
+            <input id="width" type="range" min="30" max="150" value="80">
+          </div>
+          <div class="control">
+            <label for="colors">Maksymalna liczba kolorów</label>
+            <output for="colors" id="colors-value">10</output>
+            <input id="colors" type="range" min="3" max="16" value="10">
+          </div>
+          <details>
+            <summary>Jasność i kontrast</summary>
+            <div class="control">
+              <label for="brightness">Jasność</label>
+              <output for="brightness" id="brightness-value">0</output>
+              <input id="brightness" type="range" min="-40" max="40" value="0">
+            </div>
+            <div class="control">
+              <label for="contrast">Kontrast</label>
+              <output for="contrast" id="contrast-value">0</output>
+              <input id="contrast" type="range" min="-40" max="40" value="0">
+            </div>
+          </details>
+          <p id="photo-error" class="error" role="alert" hidden></p>
+        </section>
+        <section class="preview card" aria-labelledby="preview-title">
+          <div class="preview-head">
+            <div><h2 id="preview-title">Podgląd wzoru</h2><p id="pattern-status" role="status">Wybierz zdjęcie, aby zobaczyć wzór.</p></div>
+            <div class="segments view-options" hidden>
+              <label><input type="radio" name="view" value="stitches" checked><span>Haft</span></label>
+              <label><input type="radio" name="view" value="chart"><span>Siatka</span></label>
+            </div>
+          </div>
+          <div class="preview-stage" id="stage">
+            <div class="empty" id="empty"><img src="ikona.svg" width="72" height="72" alt=""><p>Tutaj pojawi się Twój haft.</p></div>
+            <canvas id="embroidery" role="img" aria-label="Symulacja haftu krzyżykowego" hidden></canvas>
+            <div id="chart" tabindex="0" aria-label="Siatka wzoru do przewijania" hidden></div>
+          </div>
+          <div class="actions" hidden>
+            <button class="button primary" type="button" id="print">Drukuj / Zapisz PDF (A4)</button>
+            <button class="button secondary" type="button" id="download">Pobierz PNG</button>
+          </div>
+        </section>
+      </div>
+      <div id="results" class="results" hidden>
+        <section class="card" id="legend-panel">
+          <h2>Legenda muliny DMC</h2>
+          <table id="legend"></table>
+          <p class="note">Odcienie na ekranie są orientacyjne. Przy zakupie kieruj się numerem DMC.</p>
+        </section>
+        <section class="card" id="sizes-panel">
+          <h2>Wymiary i kanwa</h2>
+          <table id="sizes"></table>
+          <p class="note">Zapas kanwy wynosi co najmniej 5 cm z każdej strony. Wymiary do przycięcia zaokrąglono w górę do pełnych centymetrów.</p>
+        </section>
+      </div>
+      <footer>Twórz dowolną liczbę wzorów, na telefonie i na komputerze.</footer>
+    </main>
+  </div>
+  <div id="printout"></div>
+</body>
+</html>
